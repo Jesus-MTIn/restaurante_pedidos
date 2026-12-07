@@ -167,3 +167,26 @@ Cada `docker run` crea un contenedor independiente con su propio proceso y espac
 ### 8. Nota sobre `php artisan serve`
 
 `php artisan serve` se usa únicamente como servidor de laboratorio para esta práctica. No está recomendado para producción; en producción se usaría un servidor web/gestor de procesos apropiado.
+
+## Práctica 4.2 - Integración continua con GitHub Actions
+
+### Workflow
+- Ubicación: `.github/workflows/ci.yml`
+- Nombre: **CI Laravel**
+- Disparadores: `push` y `pull_request`
+
+### Qué hace el pipeline
+1. Descarga el código (`actions/checkout`).
+2. Configura PHP 8.3, Composer y extensiones requeridas (`shivammathur/setup-php`).
+3. Prepara `.env` desde `.env.example` y genera `APP_KEY`.
+4. Instala dependencias (`composer install --no-interaction --prefer-dist`).
+5. Prepara entorno de pruebas SQLite (según `phpunit.xml` / convenciones del proyecto).
+6. Validación sintáctica: `php -l` sobre archivos PHP en `app`, `routes` y `tests`.
+7. Ejecuta todas las pruebas: `php artisan test`.
+
+### Consultar resultados en GitHub Actions
+- En GitHub: pestaña **Actions** del repositorio -> workflow **CI Laravel** -> seleccionar la ejecución (run) y el job `verificar` para ver cada paso y logs.
+
+### Fallo controlado (demostración)
+- **Provocar fallo:** en `tests/Feature/HealthTest.php`, cambiar temporalmente la aserción esperada de `status` de `ok` a `error` (solo en la prueba, sin tocar el endpoint). Hacer commit y push en una rama con PR para ver el pipeline en rojo.
+- **Corregir:** restaurar la aserción a `ok`, hacer commit y push; el pipeline vuelve a verde.

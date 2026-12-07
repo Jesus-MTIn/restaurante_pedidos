@@ -1,0 +1,45 @@
+name: CI Laravel
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verificar:
+    name: verificar
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar PHP 8.3 y extensiones
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, bcmath, sqlite3, pdo_sqlite, sockets, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Preparar archivo .env desde .env.example
+        run: cp .env.example .env
+
+      - name: Instalar dependencias con Composer
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Generar APP_KEY
+        run: php artisan key:generate
+
+      - name: Configurar entorno de pruebas SQLite
+        run: |
+          mkdir -p database
+          touch database/database.sqlite
+          mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+          chmod -R 775 storage bootstrap/cache
+
+      - name: Validación sintáctica de PHP (app, routes, tests)
+        run: |
+          find app routes tests -name "*.php" -print0 | xargs -0 -n1 php -l
+
+      - name: Ejecutar todas las pruebas
+        run: php artisan test
