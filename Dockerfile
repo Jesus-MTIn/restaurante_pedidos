@@ -1,4 +1,4 @@
-﻿# Práctica 4.1 (IS-803) - Imagen de laboratorio para Estación Burger API.
+# Práctica 4.1 (IS-803) - Imagen de laboratorio para Estación Burger API.
 # Base: PHP 8.3 CLI (compatible con composer.json: "php": "^8.3").
 FROM php:8.3-cli
 
