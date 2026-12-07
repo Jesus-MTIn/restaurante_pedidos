@@ -105,3 +105,65 @@ $env:API_AUTH_PASSWORD = "<PASSWORD_LOCAL>"
 - Colección Postman: `postman/collections/practica-3.4-arquitectura-eventos.json`
 - Log estructurado: `storage/logs/solicitudes-eventos.log`
 - Documentación: `docs/PRACTICA_3.4_ARQUITECTURA_EVENTOS.md`
+
+## Práctica 4.1 - Docker (aislamiento de procesos)
+
+### 1. Ejecutar Laravel localmente (sin Docker)
+
+```powershell
+composer install
+Copy-Item .env.example .env
+php artisan key:generate
+php artisan migrate
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Comprobar salud:
+
+```powershell
+Invoke-WebRequest -Uri http://127.0.0.1:8000/api/health -UseBasicParsing
+```
+
+### 2. Construir la imagen
+
+```powershell
+docker build -t is803-api:v1 .
+```
+
+### 3. Proporcionar variables de entorno (sin secretos en la imagen)
+
+1. Copiar la plantilla: `Copy-Item .env.docker.example .env.docker`
+2. Generar una `APP_KEY` local y colocarla en `.env.docker` (no versionar el archivo).
+3. Iniciar contenedores con `--env-file .env.docker` (las variables se inyectan en tiempo de ejecución, no en capas de la imagen).
+
+### 4. Arrancar dos contenedores (misma imagen, distinto puerto anfitrión)
+
+```powershell
+docker run -d --name is803-api-1 -p 8001:8000 --env-file .env.docker is803-api:v1
+docker run -d --name is803-api-2 -p 8002:8000 --env-file .env.docker is803-api:v1
+```
+
+### 5. Consultar endpoints de salud
+
+```powershell
+Invoke-WebRequest -Uri http://localhost:8001/api/health -UseBasicParsing
+Invoke-WebRequest -Uri http://localhost:8002/api/health -UseBasicParsing
+```
+
+Respuesta esperada: HTTP 200 y `{"status":"ok"}`.
+
+### 6. Detener un contenedor y verificar aislamiento
+
+```powershell
+docker stop is803-api-1
+Invoke-WebRequest -Uri http://localhost:8001/api/health -UseBasicParsing  # debe fallar
+Invoke-WebRequest -Uri http://localhost:8002/api/health -UseBasicParsing  # debe responder
+```
+
+### 7. ¿Por qué la segunda instancia sigue funcionando?
+
+Cada `docker run` crea un contenedor independiente con su propio proceso y espacio de ejecución (filesystem/namespace de proceso). Ambos usan la misma imagen (`is803-api:v1`), pero no comparten proceso: detener `is803-api-1` solo finaliza ese contenedor; `is803-api-2` sigue ejecutándose.
+
+### 8. Nota sobre `php artisan serve`
+
+`php artisan serve` se usa únicamente como servidor de laboratorio para esta práctica. No está recomendado para producción; en producción se usaría un servidor web/gestor de procesos apropiado.
