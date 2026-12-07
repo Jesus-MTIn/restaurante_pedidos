@@ -135,6 +135,13 @@ return [
             'path' => storage_path('logs/laravel.log'),
         ],
 
+        'solicitudes_eventos' => [
+            'driver' => 'single',
+            'path' => storage_path('logs/solicitudes-eventos.log'),
+            'level' => env('LOG_LEVEL', 'debug'),
+            'replace_placeholders' => true,
+        ],
+
     ],
 
 ];
