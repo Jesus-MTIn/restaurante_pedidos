@@ -12,7 +12,7 @@ class HealthTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJson([
-                'status' => 'ok',
+                'status' => 'error aqui',
             ]);
     }
 }
