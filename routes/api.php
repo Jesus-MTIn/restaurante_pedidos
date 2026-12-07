@@ -5,6 +5,13 @@ use App\Http\Controllers\Api\V1\MensajeEnrutamientoController;
 use App\Http\Controllers\Api\V1\NotificacionPedidoController;
 use App\Http\Controllers\Api\V1\PedidoController;
 use App\Http\Controllers\Api\V1\ResumenSolicitudController;
+use App\Http\Controllers\Api\V1\SolicitudController;
+
+// Practica 3.4: arquitectura reactiva y de eventos
+Route::middleware('auth.basic')->group(function () {
+    Route::post('solicitudes', [SolicitudController::class, 'store']);
+    Route::get('solicitudes/{id}', [SolicitudController::class, 'show']);
+});
 
 Route::prefix('v1')->middleware('auth.basic')->group(function () {
     Route::post('pedidos', [PedidoController::class, 'store']);
