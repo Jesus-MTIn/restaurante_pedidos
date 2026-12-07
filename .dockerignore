@@ -1,0 +1,49 @@
+﻿# Control de versiones y metadatos locales
+.git
+.gitignore
+.gitattributes
+
+# Dependencias (se reinstalan dentro de la imagen)
+vendor
+node_modules
+
+# Entornos y secretos (NO copiar a la imagen)
+.env
+.env.*
+.env.docker
+.env.docker.*
+!.env.example
+!.env.docker.example
+
+# Credenciales / llaves / auth de Composer
+auth.json
+*.pem
+*.key
+*.p12
+*.crt
+
+# Bases de datos locales SQLite (pueden contener datos reales)
+database/*.sqlite
+database/*.sqlite-journal
+database/*.sqlite-shm
+database/*.sqlite-wal
+
+# Logs y caches locales
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+bootstrap/cache/*
+
+# Artefactos y archivos locales innecesarios
+docker-compose.yml
+Dockerfile
+.dockerignore
+*.log
+npm-debug.log*
+yarn-error.log*
+.phpunit.result.cache
+.idea
+.vscode
+.DS_Store
+Thumbs.db
