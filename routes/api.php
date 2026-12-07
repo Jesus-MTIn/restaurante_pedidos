@@ -7,6 +7,10 @@ use App\Http\Controllers\Api\V1\PedidoController;
 use App\Http\Controllers\Api\V1\ResumenSolicitudController;
 use App\Http\Controllers\Api\V1\SolicitudController;
 
+Route::get('health', function () {
+    return response()->json(['status' => 'ok']);
+});
+
 // Practica 3.4: arquitectura reactiva y de eventos
 Route::middleware('auth.basic')->group(function () {
     Route::post('solicitudes', [SolicitudController::class, 'store']);
