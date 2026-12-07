@@ -1,0 +1,36 @@
+{
+  "info": {
+    "name": "Practica 2.5 - Orquestacion",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Escenario A - Exito",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Correlation-ID", "value": "123e4567-e89b-42d3-a456-426614174000" }
+        ],
+        "url": "http://127.0.0.1:8000/api/resumen-solicitud/101"
+      }
+    },
+    {
+      "name": "Escenario B - 502 (detener estados)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Correlation-ID", "value": "123e4567-e89b-42d3-a456-426614174000" }
+        ],
+        "url": "http://127.0.0.1:8000/api/resumen-solicitud/101"
+      }
+    },
+    {
+      "name": "Escenario C - Recuperado",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:8000/api/resumen-solicitud/101"
+      }
+    }
+  ]
+}

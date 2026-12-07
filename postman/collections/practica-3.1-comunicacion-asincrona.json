@@ -1,0 +1,113 @@
+{
+  "info": {
+    "name": "Practica 3.1 - Comunicacion Asincrona",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      { "key": "username", "value": "{{username}}", "type": "string" },
+      { "key": "password", "value": "{{password}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "pedido_id", "value": "1" },
+    { "key": "correlation_id", "value": "" },
+    { "key": "username", "value": "cliente1@estacionburger.test" },
+    { "key": "password", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Notificacion asincrona - valida 1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('correlation_id', json.data.correlation_id);",
+              "pm.test('Status 202', () => pm.response.to.have.status(202));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"correlation_id\": \"{{$guid}}\"\n}" },
+        "url": "{{base_url}}/api/v1/pedidos/{{pedido_id}}/notificacion-asincrona"
+      }
+    },
+    {
+      "name": "2. Notificacion asincrona - valida 2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('correlation_id', json.data.correlation_id);",
+              "pm.test('Status 202', () => pm.response.to.have.status(202));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"correlation_id\": \"{{$guid}}\"\n}" },
+        "url": "{{base_url}}/api/v1/pedidos/{{pedido_id}}/notificacion-asincrona"
+      }
+    },
+    {
+      "name": "3. Notificacion asincrona - valida 3",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('correlation_id', json.data.correlation_id);",
+              "pm.test('Status 202', () => pm.response.to.have.status(202));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"correlation_id\": \"{{$guid}}\"\n}" },
+        "url": "{{base_url}}/api/v1/pedidos/{{pedido_id}}/notificacion-asincrona"
+      }
+    },
+    {
+      "name": "4. Notificacion asincrona - invalida",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"correlation_id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n}" },
+        "url": "{{base_url}}/api/v1/pedidos/{{pedido_id}}/notificacion-asincrona"
+      }
+    },
+    {
+      "name": "5. Notificacion sincrona",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{base_url}}/api/v1/pedidos/{{pedido_id}}/notificacion-sincrona"
+      }
+    },
+    {
+      "name": "6. Consulta estado por correlation_id",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mensajes/{{correlation_id}}/estado"
+      }
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+flowchart TD
+    A["Productor real<br/>POST /api/v1/pedidos<br/>PATCH /api/v1/pedidos/{id}/estado<br/>o POST /api/v1/mensajes/enrutar (diagnostico)"] --> B["Mensaje JSON<br/>id, tipo, prioridad, correlation_id, datos"]
+    B --> C{"Validacion estructural<br/>ValidadorContratoMensaje"}
+    C -- "Invalida: falta campo, UUID, prioridad o pedido" --> C1["HTTP 422<br/>No se persiste<br/>No se publica"]
+    C -- "Valida" --> D["Message Filter<br/>regla tipo-estado"]
+    D --> E{"¿Cumple la regla<br/>de negocio?"}
+    E -- "No" --> E1["Registro estado = filtrado<br/>filtro_motivo guardado<br/>HTTP 409<br/>Sin publicacion en colas"]
+    E -- "Si" --> F["Content-Based Router<br/>selecciona un unico destino"]
+    F --> G{"Inspeccion del campo tipo"}
+
+    G -- "pedido.creado" --> H1["Routing key:<br/>pedido.creado"]
+    G -- "pedido.confirmado" --> H2["Routing key:<br/>pedido.confirmado"]
+    G -- "pedido.cancelado" --> H3["Routing key:<br/>pedido.cancelado"]
+    G -- "tipo desconocido" --> H4["Routing key:<br/>pedido.no_enrutable"]
+
+    H1 --> I["Exchange RabbitMQ real<br/>pedidos.routing (direct)"]
+    H2 --> I
+    H3 --> I
+    H4 --> I
+
+    I --> Q1["Cola pedidos.creados"]
+    I --> Q2["Cola pedidos.confirmados"]
+    I --> Q3["Cola pedidos.cancelados"]
+    I --> Q4["Cola pedidos.no_enrutables"]
+
+    Q1 --> K1["PedidoCreadoConsumer"]
+    Q2 --> K2["PedidoConfirmadoConsumer"]
+    Q3 --> K3["PedidoCanceladoConsumer"]
+    Q4 --> K4["MensajeNoEnrutableConsumer"]
+
+    K1 --> P1["Estado procesado<br/>resultado guardado<br/>ACK"]
+    K2 --> P2["Estado procesado<br/>resultado guardado<br/>ACK"]
+    K3 --> P3["Estado procesado<br/>resultado guardado<br/>ACK"]
+    K4 --> P4["Estado en_revision<br/>sin logica de negocio<br/>ACK"]
+
+    P1 --> T[("Tabla mensajes_enrutamiento<br/>+ logs estructurados<br/>mismo correlation_id")]
+    P2 --> T
+    P3 --> T
+    P4 --> T
+    E1 --> T
+    C1 --> T
+
+    subgraph "Practica 3.1 conservada"
+        N1["Exchange pedidos.eventos (topic)"] --> N2["Cola pedidos.notificaciones"]
+        N2 --> N3["mensajes:consumir-notificaciones"]
+    end
+
+    style I fill:#ffe6cc,stroke:#d79b00,stroke-width:2px
+    style Q1 fill:#d5e8d4,stroke:#82b366
+    style Q2 fill:#d5e8d4,stroke:#82b366
+    style Q3 fill:#d5e8d4,stroke:#82b366
+    style Q4 fill:#fff2cc,stroke:#d6b656
+    style E1 fill:#f8cecc,stroke:#b85450
+    style C1 fill:#f8cecc,stroke:#b85450
+    style T fill:#dae8fc,stroke:#6c8ebf

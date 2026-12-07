@@ -1,0 +1,730 @@
+{
+    "info": {
+        "name": "Practica 3.2 - Enrutamiento y Filtrado",
+        "description": "Coleccion de la Practica 3.2 (Content-Based Router + Message Filter) sobre el proceso real de pedidos de Estacion Burger.\n\nRequisitos previos:\n1. RabbitMQ real levantado: docker compose up -d\n2. Backend en http://127.0.0.1:8000 (php artisan serve)\n3. Base de datos migrada y sembrada (php artisan migrate --seed)\n4. Consumidores activos para ver el estado final 'procesado':\n   php artisan mensajes:consumir-pedidos-creados\n   php artisan mensajes:consumir-pedidos-confirmados\n   php artisan mensajes:consumir-pedidos-cancelados\n   php artisan mensajes:consumir-no-enrutables\n   (o usar --once para procesar un solo mensaje por cola)\n\nOrden sugerido: 00 -> 01 -> 02 -> 03.\n\nVariables: ajuste username/password, pedido_id, cliente_id y producto_id a datos existentes en su base local. Las credenciales por defecto corresponden a los seeders de desarrollo.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "auth": {
+        "type": "basic",
+        "basic": [
+            {
+                "key": "username",
+                "value": "{{username}}",
+                "type": "string"
+            },
+            {
+                "key": "password",
+                "value": "{{password}}",
+                "type": "string"
+            }
+        ]
+    },
+    "variable": [
+        {
+            "key": "base_url",
+            "value": "http://127.0.0.1:8000"
+        },
+        {
+            "key": "username",
+            "value": "cliente1@estacionburger.test"
+        },
+        {
+            "key": "password",
+            "value": "password"
+        },
+        {
+            "key": "pedido_id",
+            "value": "1"
+        },
+        {
+            "key": "cliente_id",
+            "value": "1"
+        },
+        {
+            "key": "producto_id",
+            "value": "1"
+        },
+        {
+            "key": "correlation_caso_01",
+            "value": "practica-32-postman-caso-01"
+        },
+        {
+            "key": "correlation_caso_02",
+            "value": "practica-32-postman-caso-02"
+        },
+        {
+            "key": "correlation_caso_03",
+            "value": "practica-32-postman-caso-03"
+        },
+        {
+            "key": "correlation_caso_04",
+            "value": "practica-32-postman-caso-04"
+        },
+        {
+            "key": "correlation_caso_05",
+            "value": "practica-32-postman-caso-05"
+        },
+        {
+            "key": "correlation_caso_06",
+            "value": "practica-32-postman-caso-06"
+        },
+        {
+            "key": "message_id_caso_01",
+            "value": ""
+        },
+        {
+            "key": "message_id_caso_02",
+            "value": ""
+        },
+        {
+            "key": "message_id_caso_03",
+            "value": ""
+        },
+        {
+            "key": "message_id_caso_04",
+            "value": ""
+        },
+        {
+            "key": "message_id_caso_05",
+            "value": ""
+        },
+        {
+            "key": "correlation_real_creado",
+            "value": "practica-32-postman-real-creado"
+        },
+        {
+            "key": "correlation_real_confirmado",
+            "value": "practica-32-postman-real-confirmado"
+        },
+        {
+            "key": "correlation_real_cancelado",
+            "value": "practica-32-postman-real-cancelado"
+        },
+        {
+            "key": "pedido_real_id",
+            "value": ""
+        }
+    ],
+    "item": [
+        {
+            "name": "00 - Preparacion",
+            "description": "Verifica o crea un pedido valido para usar en datos.pedido_id.",
+            "item": [
+                {
+                    "name": "Verificar pedido de prueba",
+                    "description": "Comprueba que el pedido usado en datos.pedido_id existe. Si falla, ejecute \"Crear pedido de prueba\" o ajuste la variable pedido_id.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/pedidos/{{pedido_id}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Pedido con id', () => pm.expect(json.data.id).to.be.a('number'));",
+                                    "pm.collectionVariables.set('pedido_id', json.data.id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Crear pedido de prueba",
+                    "description": "Alternativa si no existe un pedido valido. Tambien genera un evento pedido.creado real.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Correlation-Id",
+                                "value": "practica-32-postman-preparacion"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/pedidos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"cliente_id\": {{cliente_id}},\n  \"productos\": [\n    { \"producto_id\": {{producto_id}}, \"cantidad\": 1 }\n  ],\n  \"entrega\": {\n    \"direccion\": \"Calle Practica 3.2 (Preparacion)\",\n    \"referencia\": \"Casa demo\",\n    \"observaciones\": \"Pedido de preparacion para los casos 3.2\",\n    \"latitud\": -0.94886,\n    \"longitud\": -80.63806\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                                    "pm.collectionVariables.set('pedido_id', json.data.id);",
+                                    "pm.test('pedido_id actualizado', () => pm.expect(pm.collectionVariables.get('pedido_id')).to.eql(String(json.data.id)));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "01 - Casos obligatorios (diagnostico)",
+            "description": "Seis casos ejecutados contra POST /api/v1/mensajes/enrutar (solo local/testing).",
+            "item": [
+                {
+                    "name": "Caso 1 - pedido.creado (valido)",
+                    "description": "Valida estructura, filtro y enrutamiento a la cola pedidos.creados. Guarda el message_id para trazabilidad.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutar",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"tipo\": \"pedido.creado\",\n  \"prioridad\": \"media\",\n  \"correlation_id\": \"{{correlation_caso_01}}\",\n  \"datos\": {\n    \"pedido_id\": {{pedido_id}},\n    \"estado\": \"pendiente\"\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                                    "pm.test('success = true', () => pm.expect(json.success).to.eql(true));",
+                                    "pm.test('Destino pedidos.creados', () => pm.expect(json.data.destino).to.eql('pedidos.creados'));",
+                                    "pm.test('Routing key pedido.creado', () => pm.expect(json.data.routing_key).to.eql('pedido.creado'));",
+                                    "pm.test('Estado publicado', () => pm.expect(json.data.estado).to.eql('publicado'));",
+                                    "pm.test('Filtro aceptado', () => pm.expect(json.data.filtro.aceptado).to.eql(true));",
+                                    "pm.collectionVariables.set('message_id_caso_01', json.data.message_id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 2 - pedido.confirmado (valido)",
+                    "description": "Enruta un pedido confirmado a pedidos.confirmados.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutar",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"tipo\": \"pedido.confirmado\",\n  \"prioridad\": \"alta\",\n  \"correlation_id\": \"{{correlation_caso_02}}\",\n  \"datos\": {\n    \"pedido_id\": {{pedido_id}},\n    \"estado\": \"confirmado\"\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                                    "pm.test('Destino pedidos.confirmados', () => pm.expect(json.data.destino).to.eql('pedidos.confirmados'));",
+                                    "pm.test('Routing key pedido.confirmado', () => pm.expect(json.data.routing_key).to.eql('pedido.confirmado'));",
+                                    "pm.test('Estado publicado', () => pm.expect(json.data.estado).to.eql('publicado'));",
+                                    "pm.collectionVariables.set('message_id_caso_02', json.data.message_id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 3 - pedido.cancelado (valido)",
+                    "description": "Enruta una cancelacion a pedidos.cancelados.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutar",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"tipo\": \"pedido.cancelado\",\n  \"prioridad\": \"alta\",\n  \"correlation_id\": \"{{correlation_caso_03}}\",\n  \"datos\": {\n    \"pedido_id\": {{pedido_id}},\n    \"estado\": \"cancelado\"\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                                    "pm.test('Destino pedidos.cancelados', () => pm.expect(json.data.destino).to.eql('pedidos.cancelados'));",
+                                    "pm.test('Routing key pedido.cancelado', () => pm.expect(json.data.routing_key).to.eql('pedido.cancelado'));",
+                                    "pm.test('Estado publicado', () => pm.expect(json.data.estado).to.eql('publicado'));",
+                                    "pm.collectionVariables.set('message_id_caso_03', json.data.message_id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 4 - tipo desconocido (no_enrutable)",
+                    "description": "El tipo no se rechaza con una regla in; el router lo deriva a revision.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutar",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"tipo\": \"pedido.desconocido\",\n  \"prioridad\": \"media\",\n  \"correlation_id\": \"{{correlation_caso_04}}\",\n  \"datos\": {\n    \"pedido_id\": {{pedido_id}},\n    \"estado\": \"confirmado\"\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                                    "pm.test('Estado no_enrutable', () => pm.expect(json.data.estado).to.eql('no_enrutable'));",
+                                    "pm.test('Destino pedidos.no_enrutables', () => pm.expect(json.data.destino).to.eql('pedidos.no_enrutables'));",
+                                    "pm.test('Routing key pedido.no_enrutable', () => pm.expect(json.data.routing_key).to.eql('pedido.no_enrutable'));",
+                                    "pm.test('Filtro lo permite para revision', () => pm.expect(json.data.filtro.regla).to.eql('tipo_no_reconocido_se_permite_para_revision'));",
+                                    "pm.collectionVariables.set('message_id_caso_04', json.data.message_id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 5 - Message Filter rechaza",
+                    "description": "Estado incoherente con el tipo: el filtro rechaza y no se publica en ninguna cola.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutar",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"tipo\": \"pedido.confirmado\",\n  \"prioridad\": \"alta\",\n  \"correlation_id\": \"{{correlation_caso_05}}\",\n  \"datos\": {\n    \"pedido_id\": {{pedido_id}},\n    \"estado\": \"cancelado\"\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                                    "pm.test('success = false', () => pm.expect(json.success).to.eql(false));",
+                                    "pm.test('Estado filtrado', () => pm.expect(json.data.estado).to.eql('filtrado'));",
+                                    "pm.test('No publicado', () => pm.expect(json.data.publicado).to.eql(false));",
+                                    "pm.test('Sin destino', () => pm.expect(json.data.destino).to.eql(null));",
+                                    "pm.test('Sin routing key', () => pm.expect(json.data.routing_key).to.eql(null));",
+                                    "pm.test('Motivo registrado', () => pm.expect(json.data.motivo).to.be.a('string').and.not.empty);",
+                                    "pm.collectionVariables.set('message_id_caso_05', json.data.message_id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 6 - falta campo obligatorio (prioridad)",
+                    "description": "La validacion estructural rechaza antes del filtro y del router; no se persiste ni se publica.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutar",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"id\": \"{{$guid}}\",\n  \"tipo\": \"pedido.creado\",\n  \"correlation_id\": \"{{correlation_caso_06}}\",\n  \"datos\": {\n    \"pedido_id\": {{pedido_id}},\n    \"estado\": \"pendiente\"\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                                    "pm.test('success = false', () => pm.expect(json.success).to.eql(false));",
+                                    "pm.test('Error en prioridad', () => pm.expect(json.errors).to.have.property('prioridad'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "02 - Trazabilidad",
+            "description": "Consultas a los registros persistidos en mensajes_enrutamiento.",
+            "item": [
+                {
+                    "name": "Caso 1 - trazabilidad por correlation_id",
+                    "description": "Consulta el registro persistido para el caso.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_caso_01}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Al menos un registro', () => pm.expect(json.data.length).to.be.at.least(1));",
+                                    "pm.test('Correlation ID coincide', () => pm.expect(json.data[0].correlation_id).to.eql(pm.collectionVariables.get('correlation_caso_01')));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 2 - trazabilidad por correlation_id",
+                    "description": "Consulta el registro persistido para el caso.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_caso_02}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Al menos un registro', () => pm.expect(json.data.length).to.be.at.least(1));",
+                                    "pm.test('Correlation ID coincide', () => pm.expect(json.data[0].correlation_id).to.eql(pm.collectionVariables.get('correlation_caso_02')));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 3 - trazabilidad por correlation_id",
+                    "description": "Consulta el registro persistido para el caso.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_caso_03}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Al menos un registro', () => pm.expect(json.data.length).to.be.at.least(1));",
+                                    "pm.test('Correlation ID coincide', () => pm.expect(json.data[0].correlation_id).to.eql(pm.collectionVariables.get('correlation_caso_03')));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 4 - trazabilidad por correlation_id",
+                    "description": "Consulta el registro persistido para el caso.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_caso_04}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Al menos un registro', () => pm.expect(json.data.length).to.be.at.least(1));",
+                                    "pm.test('Correlation ID coincide', () => pm.expect(json.data[0].correlation_id).to.eql(pm.collectionVariables.get('correlation_caso_04')));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 5 - trazabilidad por correlation_id",
+                    "description": "Consulta el registro persistido para el caso.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_caso_05}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Al menos un registro', () => pm.expect(json.data.length).to.be.at.least(1));",
+                                    "pm.test('Correlation ID coincide', () => pm.expect(json.data[0].correlation_id).to.eql(pm.collectionVariables.get('correlation_caso_05')));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 6 - sin registro (404 esperado)",
+                    "description": "La validacion ocurre antes de persistir, por eso no existe registro para el caso 6.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_caso_06}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Caso 1 - trazabilidad por message_id",
+                    "description": "Requiere haber ejecutado el caso 1 en esta sesion de Postman.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/{{message_id_caso_01}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('message_id coincide', () => pm.expect(json.data.message_id).to.eql(pm.collectionVariables.get('message_id_caso_01')));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "03 - Flujo real de pedidos",
+            "description": "Creacion, confirmacion y cancelacion reales; cada operacion publica su evento en pedidos.routing.",
+            "item": [
+                {
+                    "name": "Crear pedido real (evento pedido.creado)",
+                    "description": "Usa el endpoint real de pedidos. El controlador publica el evento pedido.creado con el correlation ID indicado.",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Correlation-Id",
+                                "value": "{{correlation_real_creado}}"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/pedidos",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"cliente_id\": {{cliente_id}},\n  \"productos\": [\n    { \"producto_id\": {{producto_id}}, \"cantidad\": 1 }\n  ],\n  \"entrega\": {\n    \"direccion\": \"Calle Practica 3.2 (Postman)\",\n    \"referencia\": \"Casa demo\",\n    \"observaciones\": \"Pedido generado por la coleccion Postman de la practica 3.2\",\n    \"latitud\": -0.94886,\n    \"longitud\": -80.63806\n  }\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                                    "pm.test('Pedido con id', () => pm.expect(json.data.id).to.be.a('number'));",
+                                    "pm.collectionVariables.set('pedido_real_id', json.data.id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Confirmar pedido real (evento pedido.confirmado)",
+                    "description": "Requiere haber creado el pedido real en esta sesion. Genera el evento pedido.confirmado.",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Correlation-Id",
+                                "value": "{{correlation_real_confirmado}}"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/pedidos/{{pedido_real_id}}/estado",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"estado\": \"confirmado\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Estado confirmado', () => pm.expect(json.data.estado).to.eql('confirmado'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Cancelar pedido real (evento pedido.cancelado)",
+                    "description": "Transicion valida confirmado -> cancelado. Genera el evento pedido.cancelado.",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Correlation-Id",
+                                "value": "{{correlation_real_cancelado}}"
+                            }
+                        ],
+                        "url": "{{base_url}}/api/v1/pedidos/{{pedido_real_id}}/estado",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"estado\": \"cancelado\"\n}"
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Estado cancelado', () => pm.expect(json.data.estado).to.eql('cancelado'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Trazabilidad evento creado",
+                    "description": "Consulta el registro generado por el flujo real.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_real_creado}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Tipo pedido.creado', () => pm.expect(json.data[0].tipo).to.eql('pedido.creado'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Trazabilidad evento confirmado",
+                    "description": "Consulta el registro generado por el flujo real.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_real_confirmado}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Tipo pedido.confirmado', () => pm.expect(json.data[0].tipo).to.eql('pedido.confirmado'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Trazabilidad evento cancelado",
+                    "description": "Consulta el registro generado por el flujo real.",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{base_url}}/api/v1/mensajes/enrutamiento/correlacion/{{correlation_real_cancelado}}"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Tipo pedido.cancelado', () => pm.expect(json.data[0].tipo).to.eql('pedido.cancelado'));"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

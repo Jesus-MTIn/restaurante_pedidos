@@ -8,11 +8,13 @@ use App\Http\Requests\ActualizarEstadoPedidoRequest;
 use App\Http\Resources\PedidoResource;
 use App\Models\Pedido;
 use App\Models\Producto;
+use App\Services\Mensajeria\EventoPedidoService;
 use App\Services\NormalizadorPedidos;
 use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
@@ -21,16 +23,18 @@ class PedidoController extends Controller
 
     private const COSTO_ENTREGA = 2.50;
 
-    public function __construct(private NormalizadorPedidos $normalizador)
-    {
+    public function __construct(
+        private NormalizadorPedidos $normalizador,
+        private EventoPedidoService $eventos
+    ) {
     }
 
     public function store(CrearPedidoRequest $request): JsonResponse
     {
-        return $this->storeDesdeContrato($request->validated());
+        return $this->storeDesdeContrato($request->validated(), $this->correlationId($request));
     }
 
-    public function storeOrigenA(\Illuminate\Http\Request $request): JsonResponse
+    public function storeOrigenA(Request $request): JsonResponse
     {
         try {
             $normalizado = $this->normalizador->normalizarOrigenA($request->all());
@@ -40,10 +44,10 @@ class PedidoController extends Controller
             return $this->errorResponse('Error de normalizacion del origen A.', ['normalizacion' => [$e->getMessage()]], 422);
         }
 
-        return $this->storeDesdeContrato($normalizado);
+        return $this->storeDesdeContrato($normalizado, $this->correlationId($request));
     }
 
-    public function storeOrigenB(\Illuminate\Http\Request $request): JsonResponse
+    public function storeOrigenB(Request $request): JsonResponse
     {
         try {
             $normalizado = $this->normalizador->normalizarOrigenB($request->all());
@@ -53,10 +57,10 @@ class PedidoController extends Controller
             return $this->errorResponse('Error de normalizacion del origen B.', ['normalizacion' => [$e->getMessage()]], 422);
         }
 
-        return $this->storeDesdeContrato($normalizado);
+        return $this->storeDesdeContrato($normalizado, $this->correlationId($request));
     }
 
-    private function storeDesdeContrato(array $data): JsonResponse
+    private function storeDesdeContrato(array $data, ?string $correlationId = null): JsonResponse
     {
         $this->authorize('create', Pedido::class);
 
@@ -116,6 +120,9 @@ class PedidoController extends Controller
 
         $pedido->load(['cliente', 'detalles.producto', 'direccionEntrega']);
 
+        // Practica 3.2: evento de dominio pedido.creado.
+        $this->eventos->publicarCreado($pedido, $correlationId);
+
         return $this->successResponse(
             new PedidoResource($pedido),
             'Pedido registrado correctamente',
@@ -153,9 +160,28 @@ class PedidoController extends Controller
         $pedido->save();
         $pedido->load(['cliente', 'detalles.producto', 'direccionEntrega']);
 
+        // Practica 3.2: solo confirmacion y cancelacion generan eventos de enrutamiento.
+        $correlationId = $this->correlationId($request);
+        if ($nuevoEstado === 'confirmado') {
+            $this->eventos->publicarConfirmado($pedido, $correlationId);
+        } elseif ($nuevoEstado === 'cancelado') {
+            $this->eventos->publicarCancelado($pedido, $correlationId);
+        }
+
         return $this->successResponse(
             new PedidoResource($pedido),
             'Estado del pedido actualizado correctamente'
         );
+    }
+
+    private function correlationId(Request $request): ?string
+    {
+        $correlationId = trim((string) $request->header('X-Correlation-Id', ''));
+
+        if ($correlationId === '' || mb_strlen($correlationId) > 100) {
+            return null;
+        }
+
+        return $correlationId;
     }
 }

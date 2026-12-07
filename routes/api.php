@@ -1,7 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\V1\MensajeEnrutamientoController;
+use App\Http\Controllers\Api\V1\NotificacionPedidoController;
 use App\Http\Controllers\Api\V1\PedidoController;
+use App\Http\Controllers\Api\V1\ResumenSolicitudController;
 
 Route::prefix('v1')->middleware('auth.basic')->group(function () {
     Route::post('pedidos', [PedidoController::class, 'store']);
@@ -9,4 +12,15 @@ Route::prefix('v1')->middleware('auth.basic')->group(function () {
     Route::post('pedidos/origen-b', [PedidoController::class, 'storeOrigenB']);
     Route::get('pedidos/{id}', [PedidoController::class, 'show']);
     Route::patch('pedidos/{id}/estado', [PedidoController::class, 'actualizarEstado']);
+    Route::post('pedidos/{id}/notificacion-asincrona', [NotificacionPedidoController::class, 'asincrona']);
+    Route::post('pedidos/{id}/notificacion-sincrona', [NotificacionPedidoController::class, 'sincrona']);
+    Route::get('mensajes/{correlation_id}/estado', [NotificacionPedidoController::class, 'estado']);
+
+    // Practica 3.2: enrutamiento y filtrado (solo local/testing)
+    Route::post('mensajes/enrutar', [MensajeEnrutamientoController::class, 'store']);
+    Route::get('mensajes/enrutamiento/correlacion/{correlationId}', [MensajeEnrutamientoController::class, 'porCorrelacion']);
+    Route::get('mensajes/enrutamiento/{messageId}', [MensajeEnrutamientoController::class, 'show']);
 });
+
+// Practica 2.5: orquestacion de servicios (endpoint de demostracion, sin auth)
+Route::get('resumen-solicitud/{solicitudId}', [ResumenSolicitudController::class, 'show']);
