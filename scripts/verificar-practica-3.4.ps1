@@ -66,7 +66,11 @@ function Invoke-Api {
       Headers = $Headers
       UseBasicParsing = $true
     }
-    if ($null -ne $Body) { $params.Body = ($Body | ConvertTo-Json -Depth 10) }
+    if ($null -ne $Body) {
+      $jsonBody = $Body | ConvertTo-Json -Depth 10 -Compress
+      $params.Body = [System.Text.Encoding]::UTF8.GetBytes($jsonBody)
+      $params.ContentType = "application/json; charset=utf-8"
+    }
     $resp = Invoke-WebRequest @params
     $json = $null
     try { $json = $resp.Content | ConvertFrom-Json } catch { $json = $null }
@@ -76,7 +80,7 @@ function Invoke-Api {
     $raw = ""
     $json = $null
     if ($_.Exception.Response) {
-      $status = [int]$_.Exception.Response.StatusCode.value__
+      try { $status = [int]$_.Exception.Response.StatusCode.value__ } catch { $status = 0 }
       $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
       $raw = $reader.ReadToEnd()
       $reader.Close()
@@ -132,27 +136,31 @@ $linesBefore = @(Get-LogLines -Path $LogPath)
 
 # 2. Crear solicitud 1
 $create1 = Invoke-Api -Method POST -Url "$BaseUrl/api/solicitudes" -Headers $headers -Body @{ asunto = "Solicitud de revisión de pedido" }
-$ok1 = ($create1.Status -eq 201 -and $create1.Json -and $create1.Json.data.solicitud_id -and $create1.Json.data.correlation_id)
-$results += Write-Result "Crear solicitud 1 (HTTP 201)" $ok1 "status=$($create1.Status) id=$($create1.Json.data.solicitud_id) correlation_id=$($create1.Json.data.correlation_id)"
+$id1 = $null; $c1 = $null
+if ($create1.Json -and $create1.Json.data) { $id1 = $create1.Json.data.solicitud_id; $c1 = $create1.Json.data.correlation_id }
+$ok1 = ($create1.Status -eq 201 -and $id1 -and $c1)
+$results += Write-Result "Crear solicitud 1 (HTTP 201)" $ok1 "status=$($create1.Status) id=$id1 correlation_id=$c1"
 
 # 3. Crear solicitud 2
 $create2 = Invoke-Api -Method POST -Url "$BaseUrl/api/solicitudes" -Headers $headers -Body @{ asunto = "Solicitud de actualización de datos" }
-$ok2 = ($create2.Status -eq 201 -and $create2.Json -and $create2.Json.data.solicitud_id -and $create2.Json.data.correlation_id)
-$results += Write-Result "Crear solicitud 2 (HTTP 201)" $ok2 "status=$($create2.Status) id=$($create2.Json.data.solicitud_id) correlation_id=$($create2.Json.data.correlation_id)"
+$id2 = $null; $c2 = $null
+if ($create2.Json -and $create2.Json.data) { $id2 = $create2.Json.data.solicitud_id; $c2 = $create2.Json.data.correlation_id }
+$ok2 = ($create2.Status -eq 201 -and $id2 -and $c2)
+$results += Write-Result "Crear solicitud 2 (HTTP 201)" $ok2 "status=$($create2.Status) id=$id2 correlation_id=$c2"
 
 $diffCorr = $false
 if ($ok1 -and $ok2) {
-  $diffCorr = $create1.Json.data.correlation_id -ne $create2.Json.data.correlation_id
+  $diffCorr = $c1 -ne $c2
 }
-$results += Write-Result "Correlation IDs distintos" $diffCorr "c1=$($create1.Json.data.correlation_id) c2=$($create2.Json.data.correlation_id)"
+$results += Write-Result "Correlation IDs distintos" $diffCorr "c1=$c1 c2=$c2"
 
 # 4. Consultar solicitudes
 if ($ok1) {
-  $get1 = Invoke-Api -Method GET -Url "$BaseUrl/api/solicitudes/$($create1.Json.data.solicitud_id)" -Headers $headers
+  $get1 = Invoke-Api -Method GET -Url "$BaseUrl/api/solicitudes/$id1" -Headers $headers
   $results += Write-Result "Consultar solicitud 1 (HTTP 200)" ($get1.Status -eq 200) "status=$($get1.Status)"
 }
 if ($ok2) {
-  $get2 = Invoke-Api -Method GET -Url "$BaseUrl/api/solicitudes/$($create2.Json.data.solicitud_id)" -Headers $headers
+  $get2 = Invoke-Api -Method GET -Url "$BaseUrl/api/solicitudes/$id2" -Headers $headers
   $results += Write-Result "Consultar solicitud 2 (HTTP 200)" ($get2.Status -eq 200) "status=$($get2.Status)"
 }
 
@@ -161,7 +169,6 @@ Start-Sleep -Milliseconds 300
 $linesAfter = @(Get-LogLines -Path $LogPath)
 
 if ($ok1) {
-  $c1 = [string]$create1.Json.data.correlation_id
   $a1 = Count-MarkerForCorrelation -Lines $linesAfter -Marker 'AUDITORIA_REGISTRADA' -CorrelationId $c1
   $n1 = Count-MarkerForCorrelation -Lines $linesAfter -Marker 'NOTIFICACION_SIMULADA' -CorrelationId $c1
   $p1 = Count-MarkerForCorrelation -Lines $linesAfter -Marker 'SOLICITUD_PERSISTIDA' -CorrelationId $c1
@@ -169,7 +176,6 @@ if ($ok1) {
   $results += Write-Result "Solicitud 1: 1 persistencia / 1 evento / 1 auditoría / 1 notificación" ($p1 -eq 1 -and $e1 -eq 1 -and $a1 -eq 1 -and $n1 -eq 1) "persistida=$p1 evento=$e1 auditoria=$a1 notificacion=$n1"
 }
 if ($ok2) {
-  $c2 = [string]$create2.Json.data.correlation_id
   $a2 = Count-MarkerForCorrelation -Lines $linesAfter -Marker 'AUDITORIA_REGISTRADA' -CorrelationId $c2
   $n2 = Count-MarkerForCorrelation -Lines $linesAfter -Marker 'NOTIFICACION_SIMULADA' -CorrelationId $c2
   $p2 = Count-MarkerForCorrelation -Lines $linesAfter -Marker 'SOLICITUD_PERSISTIDA' -CorrelationId $c2
@@ -209,3 +215,5 @@ if ($failed -gt 0) {
 
 Write-Host "Resultado final: PASS" -ForegroundColor Green
 exit 0
+
+
