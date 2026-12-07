@@ -1,0 +1,193 @@
+﻿{
+  "info": {
+    "name": "Practica 3.4 - Arquitectura reactiva y de eventos",
+    "_postman_id": "d9f4f2f1-3a4b-4e6c-9a10-practica34eventos",
+    "description": "Colección para la práctica 3.4 (Solicitudes + evento SolicitudCreada + listeners). Usa autenticación Basic Auth con variables de colección.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      { "key": "username", "value": "{{auth_user}}", "type": "string" },
+      { "key": "password", "value": "{{auth_password}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "auth_user", "value": "admin@estacionburger.test" },
+    { "key": "auth_password", "value": "" },
+    { "key": "solicitud_1_id", "value": "" },
+    { "key": "solicitud_2_id", "value": "" },
+    { "key": "correlation_1", "value": "" },
+    { "key": "correlation_2", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Crear solicitud 1 - Revisión de pedido",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"asunto\": \"Solicitud de revisión de pedido\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/solicitudes",
+          "host": ["{{base_url}}"],
+          "path": ["api", "solicitudes"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "pm.test('Tiene solicitud_id y correlation_id', function () {",
+              "  pm.expect(json.data.solicitud_id).to.be.ok;",
+              "  pm.expect(json.data.correlation_id).to.be.ok;",
+              "});",
+              "pm.collectionVariables.set('solicitud_1_id', json.data.solicitud_id);",
+              "pm.collectionVariables.set('correlation_1', json.data.correlation_id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Consultar solicitud 1",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/solicitudes/{{solicitud_1_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "solicitudes", "{{solicitud_1_id}}"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "pm.test('Corresponde a solicitud 1', function () {",
+              "  pm.expect(String(json.data.solicitud_id)).to.eql(String(pm.collectionVariables.get('solicitud_1_id')));",
+              "  pm.expect(json.data.correlation_id).to.eql(pm.collectionVariables.get('correlation_1'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Crear solicitud 2 - Actualización de datos",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"asunto\": \"Solicitud de actualización de datos\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/solicitudes",
+          "host": ["{{base_url}}"],
+          "path": ["api", "solicitudes"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "pm.test('Correlation distinto al de solicitud 1', function () {",
+              "  pm.expect(json.data.correlation_id).to.not.eql(pm.collectionVariables.get('correlation_1'));",
+              "});",
+              "pm.collectionVariables.set('solicitud_2_id', json.data.solicitud_id);",
+              "pm.collectionVariables.set('correlation_2', json.data.correlation_id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Consultar solicitud 2",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/solicitudes/{{solicitud_2_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "solicitudes", "{{solicitud_2_id}}"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "pm.test('Corresponde a solicitud 2', function () {",
+              "  pm.expect(String(json.data.solicitud_id)).to.eql(String(pm.collectionVariables.get('solicitud_2_id')));",
+              "  pm.expect(json.data.correlation_id).to.eql(pm.collectionVariables.get('correlation_2'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Crear solicitud inválida (asunto vacío)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"asunto\": \"\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/solicitudes",
+          "host": ["{{base_url}}"],
+          "path": ["api", "solicitudes"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 422', function () { pm.response.to.have.status(422); });",
+              "const json = pm.response.json();",
+              "pm.test('Respuesta de validación', function () {",
+              "  pm.expect(json.success).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
