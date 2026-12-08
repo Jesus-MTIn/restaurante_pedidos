@@ -18,15 +18,25 @@ Route::get('health', function () {
 
 Route::get('ready', function () {
     $instanceId = config('observability.instance_id', 'local');
+    $previousTimeout = ini_get('default_socket_timeout');
+    ini_set('default_socket_timeout', '2');
 
     try {
-        DB::connection()->select('SELECT 1');
+        $connection = DB::connection('pgsql');
+        $connection->getPdo();
+        $connection->select('SELECT 1');
 
         return response()->json([
             'ready' => true,
             'instance_id' => $instanceId,
         ], 200);
     } catch (\Throwable $e) {
+        try {
+            DB::disconnect('pgsql');
+        } catch (\Throwable $disconnectException) {
+            // Ignorar errores al cerrar conexión durante un fallo de readiness.
+        }
+
         Log::warning('readiness_db_check_failed', [
             'correlation_id' => request()->attributes->get('correlation_id'),
             'instance_id' => $instanceId,
@@ -38,6 +48,8 @@ Route::get('ready', function () {
             'ready' => false,
             'instance_id' => $instanceId,
         ], 503);
+    } finally {
+        ini_set('default_socket_timeout', (string) $previousTimeout);
     }
 });
 

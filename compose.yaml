@@ -1,4 +1,4 @@
-﻿# Práctica 4.4 (IS-803) - Estabilidad operativa, observabilidad y resiliencia
+# Práctica 4.4 (IS-803) - Estabilidad operativa, observabilidad y resiliencia
 # Uso: docker compose -f compose.yaml --env-file .env.entorno up -d --build
 
 name: estacion-burger-practica43

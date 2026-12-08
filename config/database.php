@@ -98,6 +98,9 @@ return [
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
             'connect_timeout' => (int) env('DB_CONNECT_TIMEOUT', 2),
+            'options' => extension_loaded('pdo_pgsql') ? array_filter([
+                \PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 2),
+            ]) : [],
         ],
 
         'sqlsrv' => [
