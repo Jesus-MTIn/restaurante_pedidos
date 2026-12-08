@@ -1,19 +1,20 @@
-# Práctica 4.1 (IS-803) - Imagen de laboratorio para Estación Burger API.
+﻿# Práctica 4.1/4.3 (IS-803) - Imagen de laboratorio para Estación Burger API.
 # Base: PHP 8.3 CLI (compatible con composer.json: "php": "^8.3").
 FROM php:8.3-cli
 
 # Directorio de trabajo de la aplicación dentro del contenedor.
 WORKDIR /app
 
-# Dependencias del sistema y extensiones PHP requeridas por Laravel/SQLite y php-amqplib.
+# Dependencias del sistema y extensiones PHP requeridas por Laravel (SQLite/PostgreSQL) y php-amqplib.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         git \
         unzip \
         libsqlite3-dev \
+        libpq-dev \
         libzip-dev \
         libonig-dev \
-    && docker-php-ext-install pdo pdo_sqlite bcmath sockets mbstring zip \
+    && docker-php-ext-install pdo pdo_sqlite pdo_pgsql bcmath sockets mbstring zip \
     && rm -rf /var/lib/apt/lists/*
 
 # Composer desde imagen oficial (sin instalarlo manualmente en la imagen base).
