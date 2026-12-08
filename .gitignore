@@ -28,3 +28,6 @@ Thumbs.db
 
 # Entorno Docker local (contiene secretos locales, no versionar)
 .env.docker
+
+# Entorno de laboratorio Docker Compose (no versionar)
+.env.entorno

@@ -1,4 +1,4 @@
-# Control de versiones y metadatos locales
+﻿# Control de versiones y metadatos locales
 .git
 .gitignore
 .gitattributes
@@ -12,8 +12,11 @@ node_modules
 .env.*
 .env.docker
 .env.docker.*
+.env.entorno
+.env.entorno.*
 !.env.example
 !.env.docker.example
+!.env.entorno.example
 
 # Credenciales / llaves / auth de Composer
 auth.json
@@ -37,6 +40,7 @@ bootstrap/cache/*
 
 # Artefactos y archivos locales innecesarios
 docker-compose.yml
+compose.yaml
 Dockerfile
 .dockerignore
 *.log
