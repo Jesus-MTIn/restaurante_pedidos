@@ -281,3 +281,105 @@ Test-NetConnection -ComputerName 127.0.0.1 -Port 5432
 
 ### 8. Dependencia crítica del proxy respecto al backend
 - El proxy NGINX depende del backend para enrutar `/api/`. Si `backend` no está disponible, el proxy puede seguir corriendo, pero las rutas `/api/*` devolverán error de upstream (502/504). El endpoint `/files/*` puede seguir funcionando si `fileserver` está activo.
+
+## Práctica 4.4 - Estabilidad operativa, observabilidad y resiliencia (G06/G07)
+
+### Arquitectura (Mermaid)
+```mermaid
+flowchart LR
+    C[Cliente\nPowerShell/curl.exe] -->|http://localhost:8080/api/*| P[Proxy NGINX\neb-proxy :8080]
+    C -->|/files/*| P
+    P -->|round robin /api/| B1[backend1 Laravel\neb-backend-1 :8000\nINSTANCE_ID=api-1]
+    P -->|round robin /api/| B2[backend2 Laravel\neb-backend-2 :8000\nINSTANCE_ID=api-2]
+    P -->|/files/| F[fileserver NGINX\neb-fileserver :8081]
+    B1 -->|pgsql :5432| D[(PostgreSQL\neb-postgres)]
+    B2 -->|pgsql :5432| D
+
+    subgraph app_net
+      P
+      B1
+      B2
+      F
+    end
+    subgraph db_net
+      B1
+      B2
+      D
+    end
+```
+
+### Servicios y puertos
+| Servicio | Contenedor | Puerto host | Puerto interno | Red | Nota |
+|---|---|---:|---:|---|---|
+| proxy | eb-proxy | 127.0.0.1:8080 | 8080 | app_net | Único publicado |
+| backend1 | eb-backend-1 | 127.0.0.1:8001 | 8000 | app_net, db_net | INSTANCE_ID=api-1 |
+| backend2 | eb-backend-2 | 127.0.0.1:8002 | 8000 | app_net, db_net | INSTANCE_ID=api-2 |
+| postgres | eb-postgres | (no publicado) | 5432 | db_net | volumen `postgres_data` |
+| fileserver | eb-fileserver | (no publicado) | 8081 | app_net | /files/prueba.txt |
+
+### Health vs Readiness
+- `GET /api/health` (liveness): responde **200** si el proceso Laravel está vivo; **no depende** de PostgreSQL. Respuesta: `{"status":"ok","instance_id":"api-1"}`.
+- `GET /api/ready` (readiness): verifica dependencia real con PostgreSQL (`SELECT 1`, timeout de conexión razonable). Si DB ok -> **200** `{"ready":true,"instance_id":"..."}`. Si DB falla -> **503** `{"ready":false,"instance_id":"..."}`. No expone credenciales ni detalles internos. Se recupera automáticamente cuando PostgreSQL vuelve (sin reiniciar Laravel).
+
+### Correlation ID
+- Middleware `App\Http\Middleware\CorrelationId`: recibe `X-Correlation-ID` (o genera UUID si falta), lo propaga en la request, lo devuelve en la respuesta y lo registra.
+- NGINX preserva el `X-Correlation-ID` del cliente o genera uno (`$request_id`) y lo reenvía a Laravel (mismo ID en NGINX y app).
+- Logs de health/ready incluyen: `correlation_id`, timestamp, ruta, método, código HTTP, `instance_id`, tiempo de respuesta (ms), resultado. Fallos de readiness se registran como warning sin datos sensibles.
+- Logs de acceso NGINX incluyen: correlation_id, status, upstream, upstream_status, request_time, upstream_response_time.
+
+### Upstream NGINX (balanceo/failover)
+- `upstream api_cluster` con `backend1:8000` y `backend2:8000` (`max_fails=1 fail_timeout=5s`, round robin).
+- `proxy_next_upstream error timeout;` + `proxy_next_upstream_tries 2;` (máx. 2 intentos por solicitud, solo errores de conexión/timeouts).
+- **No** se reintenta por HTTP 503 (para observar fallo real de readiness/DB) ni `non_idempotent`.
+- Timeouts: `proxy_connect_timeout 2s`, `proxy_read_timeout/send_timeout 10s`.
+- DNS Docker: `resolver 127.0.0.11` + `resolve` en upstream (zona compartida) para redescubrir IP tras reinicio de instancia.
+
+### Comandos PowerShell reproducibles (usar `-f compose.yaml`)
+```powershell
+# Levantar
+docker compose -f compose.yaml --env-file .env.entorno up -d --build
+docker compose -f compose.yaml --env-file .env.entorno ps
+
+# G06-A (Postgres UP): 3 health + 3 ready
+1..3 | % { curl.exe -s -i http://localhost:8080/api/health }
+1..3 | % { curl.exe -s -i http://localhost:8080/api/ready }
+
+# G06-B (Postgres DOWN)
+docker compose -f compose.yaml --env-file .env.entorno stop postgres
+1..3 | % { curl.exe -s -i http://localhost:8080/api/health }   # debe 200
+1..3 | % { curl.exe -s -i http://localhost:8080/api/ready }    # debe 503
+# Consultar logs por correlation_id conocido
+docker compose -f compose.yaml --env-file .env.entorno logs backend1 backend2 | Select-String "<CORRELATION_ID>"
+
+# G06-C (Postgres restaurado)
+docker compose -f compose.yaml --env-file .env.entorno start postgres
+# esperar healthy
+docker compose -f compose.yaml --env-file .env.entorno ps postgres
+1..3 | % { curl.exe -s -i http://localhost:8080/api/health }
+1..3 | % { curl.exe -s -i http://localhost:8080/api/ready }
+
+# G07-A (balanceo normal, 10 requests)
+docker compose -f compose.yaml --env-file .env.entorno exec proxy nginx -t
+1..10 | % { $r=curl.exe -s http://localhost:8080/api/health; $ts=Get-Date -Format HH:mm:ss.fff; "$ts $r" }
+
+# G07-B (caída backend1)
+docker compose -f compose.yaml --env-file .env.entorno stop backend1
+1..5 | % { $r=curl.exe -s -w " HTTP:%{http_code} TIME:%{time_total}" http://localhost:8080/api/health; "$r" }
+
+# G07-C (recuperación)
+docker compose -f compose.yaml --env-file .env.entorno start backend1
+Start-Sleep -Seconds 8
+1..10 | % { $r=curl.exe -s http://localhost:8080/api/health; $ts=Get-Date -Format HH:mm:ss.fff; "$ts $r" }
+```
+
+### Interpretación de códigos / fallos
+- **200**: servicio OK (health vivo; ready con DB disponible).
+- **503**: readiness detecta DB no disponible (fallo esperado en escenario B); NGINX no lo reintenta.
+- **502/504**: error del proxy/upstream (backend caído o timeout). Con 2 instancias y reintento limitado en error/timeout, puede haber un intento transitorio más lento y luego respuesta 200 desde la instancia sana.
+- **Acción por fallo**: DB caída -> detener/confirmar postgres, observar 503 en ready (health sigue 200), restaurar postgres y verificar recuperación a 200. Instancia caída -> detener backend, observar failover/reintento, arrancar backend y confirmar que vuelve al pool.
+
+### Límites y riesgos
+- Balanceo round robin no garantiza alternancia perfecta en cada muestra; distribuye carga.
+- Failover depende de `max_fails/fail_timeout` y de timeouts; puede haber 1 petición más lenta por reintento.
+- Reintentar POST puede duplicar operaciones no idempotentes (por eso no se usa `non_idempotent` ni reintentos por 503).
+- Readiness depende de la red/DB; timeout acotado evita cuelgues largos pero la latencia de fallo puede aproximarse al timeout configurado.
