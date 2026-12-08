@@ -1,4 +1,4 @@
-﻿# Práctica 4.3 (IS-803) - Aprovisionamiento de entornos
+# Práctica 4.3 (IS-803) - Aprovisionamiento de entornos
 # Uso: docker compose --env-file .env.entorno up -d --build
 
 name: estacion-burger-practica43

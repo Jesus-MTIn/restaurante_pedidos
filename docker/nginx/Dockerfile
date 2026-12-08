@@ -1,4 +1,4 @@
-﻿# Proxy inverso NGINX para la práctica 4.3.
+# Proxy inverso NGINX para la práctica 4.3.
 FROM nginx:1.27-alpine
 
 # curl se usa para comprobar comunicación interna proxy -> backend.
