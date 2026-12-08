@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\MensajeEnrutamientoController;
 use App\Http\Controllers\Api\V1\NotificacionPedidoController;
@@ -8,7 +10,35 @@ use App\Http\Controllers\Api\V1\ResumenSolicitudController;
 use App\Http\Controllers\Api\V1\SolicitudController;
 
 Route::get('health', function () {
-    return response()->json(['status' => 'ok']);
+    return response()->json([
+        'status' => 'ok',
+        'instance_id' => config('observability.instance_id', 'local'),
+    ]);
+});
+
+Route::get('ready', function () {
+    $instanceId = config('observability.instance_id', 'local');
+
+    try {
+        DB::connection()->select('SELECT 1');
+
+        return response()->json([
+            'ready' => true,
+            'instance_id' => $instanceId,
+        ], 200);
+    } catch (\Throwable $e) {
+        Log::warning('readiness_db_check_failed', [
+            'correlation_id' => request()->attributes->get('correlation_id'),
+            'instance_id' => $instanceId,
+            'route' => '/api/ready',
+            'result' => 'not_ready',
+        ]);
+
+        return response()->json([
+            'ready' => false,
+            'instance_id' => $instanceId,
+        ], 503);
+    }
 });
 
 // Practica 3.4: arquitectura reactiva y de eventos
