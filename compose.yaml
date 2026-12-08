@@ -1,5 +1,5 @@
-# Práctica 4.3 (IS-803) - Aprovisionamiento de entornos
-# Uso: docker compose --env-file .env.entorno up -d --build
+﻿# Práctica 4.4 (IS-803) - Estabilidad operativa, observabilidad y resiliencia
+# Uso: docker compose -f compose.yaml --env-file .env.entorno up -d --build
 
 name: estacion-burger-practica43
 
@@ -13,39 +13,79 @@ services:
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - backend
+      - backend1
+      - backend2
       - fileserver
     networks:
       - app_net
 
-  backend:
+  backend1:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: eb-backend
+    container_name: eb-backend-1
     environment:
       APP_NAME: "Estacion Burger API"
       APP_ENV: local
       APP_KEY: ${APP_KEY}
       APP_DEBUG: "true"
       APP_URL: http://localhost:8080
-      LOG_CHANNEL: stack
-      LOG_LEVEL: debug
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: info
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_DATABASE: ${DB_DATABASE}
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
+      DB_CONNECT_TIMEOUT: "2"
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
+      INSTANCE_ID: api-1
     depends_on:
       postgres:
         condition: service_healthy
     networks:
       - app_net
       - db_net
+    ports:
+      - "127.0.0.1:8001:8000"
+    expose:
+      - "8000"
+
+  backend2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eb-backend-2
+    environment:
+      APP_NAME: "Estacion Burger API"
+      APP_ENV: local
+      APP_KEY: ${APP_KEY}
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:8080
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: info
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_CONNECT_TIMEOUT: "2"
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      INSTANCE_ID: api-2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app_net
+      - db_net
+    ports:
+      - "127.0.0.1:8002:8000"
     expose:
       - "8000"
 
