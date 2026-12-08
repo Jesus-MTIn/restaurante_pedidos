@@ -190,3 +190,94 @@ Cada `docker run` crea un contenedor independiente con su propio proceso y espac
 ### Fallo controlado (demostración)
 - **Provocar fallo:** en `tests/Feature/HealthTest.php`, cambiar temporalmente la aserción esperada de `status` de `ok` a `error` (solo en la prueba, sin tocar el endpoint). Hacer commit y push en una rama con PR para ver el pipeline en rojo.
 - **Corregir:** restaurar la aserción a `ok`, hacer commit y push; el pipeline vuelve a verde.
+
+## Práctica 4.3 - Aprovisionamiento de entornos (Docker Compose)
+
+### 1. Componentes (5 nodos) y responsabilidades
+
+| Componente | Nombre (servicio/contenedor) | Rol | Puerto |
+|---|---|---|---|
+| Cliente | Host Windows (PowerShell/Postman) | Consume la API y archivos vía HTTP | N/A |
+| Proxy inverso | `proxy` / `eb-proxy` (NGINX) | Punto de entrada único; enruta `/api/` y `/files/` | `127.0.0.1:8080 -> 8080` (único publicado) |
+| Backend | `backend` / `eb-backend` (Laravel/PHP) | API Estación Burger (`php artisan serve`) | `8000` interno (no publicado) |
+| Base de datos | `postgres` / `eb-postgres` (PostgreSQL 16) | Persistencia relacional del backend | `5432` interno (no publicado) |
+| File Server | `fileserver` / `eb-fileserver` (NGINX) | Sirve archivos estáticos de prueba | `8081` interno (no publicado) |
+
+### 2. Diagrama (Mermaid)
+
+```mermaid
+flowchart LR
+    C[Cliente\nWindows PowerShell/Postman] -->|http://localhost:8080/api/*| P[Proxy NGINX\nproxy :8080]
+    C -->|http://localhost:8080/files/*| P
+    P -->|/api/ -> http://backend:8000| B[Backend Laravel\nbackend :8000]
+    P -->|/files/ -> http://fileserver:8081/| F[File Server NGINX\nfileserver :8081]
+    B -->|DB_HOST=postgres:5432| D[(PostgreSQL\npostgres :5432)]
+
+    subgraph red_app[red app_net]
+      P
+      B
+      F
+    end
+    subgraph red_db[red db_net - privada]
+      B
+      D
+    end
+```
+
+Ubicación del diagrama: esta sección del `README.md` (y referencia en `docs/` no requerida para esta práctica).
+
+### 3. Ruta de las peticiones
+- `Cliente -> http://localhost:8080/api/health` -> `proxy` (NGINX :8080) -> `backend` (Laravel :8000) -> responde JSON.
+- `Cliente -> http://localhost:8080/files/prueba.txt` -> `proxy` -> `fileserver` (NGINX :8081) -> archivo estático.
+- `backend -> postgres:5432` (solo red privada `db_net`).
+
+### 4. Configuración de NGINX (proxy)
+- Archivo: `docker/nginx/default.conf`.
+- Escucha en `8080`.
+- `/api/` usa `proxy_pass http://backend:8000;` (conserva la ruta original).
+- `/files/` usa `proxy_pass http://fileserver:8081/;`.
+- Cabeceras reenviadas: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Request-ID`.
+- El contenedor proxy incluye `curl` (Dockerfile en `docker/nginx/Dockerfile`) para verificar conectividad interna.
+
+### 5. Variables de entorno
+- Plantilla sin secretos: `.env.entorno.example` (versionada).
+- Archivo real de laboratorio: `.env.entorno` (local, **no versionado**, excluido en `.gitignore` y `.dockerignore`).
+- Variables mínimas: `APP_KEY`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`.
+- Docker Compose se ejecuta con: `docker compose --env-file .env.entorno ...` (las credenciales se inyectan en tiempo de ejecución, no se escriben en `compose.yaml`/Dockerfile/NGINX).
+
+### 6. Comandos de ejecución (PowerShell)
+```powershell
+# Preparar entorno local (sin versionar)
+Copy-Item .env.entorno.example .env.entorno
+# Generar APP_KEY y completar DB_PASSWORD en .env.entorno
+
+# Levantar servicios
+docker compose --env-file .env.entorno up -d --build
+
+# Migraciones en PostgreSQL
+docker compose --env-file .env.entorno exec backend php artisan migrate --force
+
+# Ver contenedores
+docker compose --env-file .env.entorno ps
+
+# Comprobación interna proxy -> backend
+docker compose --env-file .env.entorno exec proxy curl -i http://backend:8000/api/health
+
+# Validar y recargar NGINX
+docker compose --env-file .env.entorno exec proxy nginx -t
+docker compose --env-file .env.entorno exec proxy nginx -s reload
+
+# Comprobaciones desde cliente Windows
+curl.exe -i http://localhost:8080/api/health
+curl.exe -i http://localhost:8080/files/prueba.txt
+
+# PostgreSQL no debe estar publicado en el host
+Test-NetConnection -ComputerName 127.0.0.1 -Port 5432
+```
+
+### 7. Por qué PostgreSQL no es accesible directamente desde el cliente
+- El servicio `postgres` no publica puertos (`ports`) al anfitrión; solo expone `5432` dentro de la red Docker privada `db_net`.
+- Solo `backend` y `postgres` están en `db_net`, por lo que el cliente Windows no tiene ruta directa al puerto 5432 del contenedor.
+
+### 8. Dependencia crítica del proxy respecto al backend
+- El proxy NGINX depende del backend para enrutar `/api/`. Si `backend` no está disponible, el proxy puede seguir corriendo, pero las rutas `/api/*` devolverán error de upstream (502/504). El endpoint `/files/*` puede seguir funcionando si `fileserver` está activo.
